@@ -1,0 +1,16 @@
+## Interface: 16001, 11601
+## Title: InstanceTimer
+## Notes: Times your dungeon and raid runs from zoning in to the last boss, with a Titan Panel plugin and a run history
+## Author: tigertom00
+## Version: 1.0.0
+## OptionalDeps: OneForAll
+## SavedVariables: InstanceTimerDB
+## SavedVariablesPerCharacter: InstanceTimerCharDB
+
+libs\LibStub.lua
+libs\CallbackHandler-1.0.lua
+libs\LibDataBroker-1.1.lua
+
+Data.lua
+InstanceTimer.lua
+History.lua
