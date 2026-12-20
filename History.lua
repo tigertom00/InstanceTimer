@@ -5,9 +5,9 @@ local ROW = 20
 local ACCENT = { 0.05, 0.82, 0.62 }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
-local win, instances, runs, title, summary
+local win, instances, runs, title, summary, goldLine
 local selected -- key of the chosen instance, nil = all
-local sortByTime = false
+local sortBy = "date" -- or "time", "gold"
 
 local function Text(parent, font, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
@@ -111,7 +111,7 @@ local function InstanceItems()
     for _, run in ipairs(ns.db.runs) do
         if not seen[run.key] then
             seen[run.key] = true
-            items[#items + 1] = { key = run.key, name = ns.RunName(run), stats = ns.Stats(run.key) }
+            items[#items + 1] = { key = run.key, name = ns.RunName(run), stats = ns.Stats(run.key, nil, true) }
         end
     end
     table.sort(items, function(a, b) return a.name < b.name end)
@@ -124,7 +124,17 @@ local function RunItems()
     for _, run in ipairs(ns.db.runs) do
         if not selected or run.key == selected then items[#items + 1] = run end
     end
-    if sortByTime then
+    if sortBy == "gold" then
+        local gold = {}
+        for _, run in ipairs(items) do
+            local g = ns.Gold(run)
+            gold[run] = g and g.total or -1
+        end
+        table.sort(items, function(a, b)
+            if gold[a] ~= gold[b] then return gold[a] > gold[b] end
+            return a.id > b.id
+        end)
+    elseif sortBy == "time" then
         -- Cleared runs first, fastest at the top
         table.sort(items, function(a, b)
             if (a.finish ~= nil) ~= (b.finish ~= nil) then return a.finish ~= nil end
@@ -152,8 +162,15 @@ function ns.RefreshHistory()
     local list = RunItems()
     runs:SetItems(list)
     title:SetText(name)
-    local total = 0
-    for _, run in ipairs(list) do total = total + ns.Duration(run) end
+    local total, gold, goldRuns, goldTime = 0, 0, 0, 0
+    for _, run in ipairs(list) do
+        local d, g = ns.Duration(run), ns.Gold(run)
+        total = total + d
+        if g then
+            gold, goldRuns = gold + g.total, goldRuns + 1
+            goldTime = goldTime + math.max(run.seen - run.start, d)
+        end
+    end
     local line = ("%d runs, %s in total"):format(#list, ns.Clock(total))
     if stats then
         line = ("%d runs, %d cleared"):format(stats.runs, stats.clears)
@@ -161,6 +178,12 @@ function ns.RefreshHistory()
         line = line .. ", average " .. Average(stats)
     end
     summary:SetText(line)
+    if goldRuns > 0 then
+        goldLine:SetText(("%s in total, %s per run, %s per hour inside"):format(
+            ns.Money(gold, true), ns.Money(gold / goldRuns), ns.Money(goldTime > 0 and gold * 3600 / goldTime or 0)))
+    else
+        goldLine:SetText("No loot recorded")
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -169,7 +192,7 @@ end
 local function Header(parent, x, w, label, justify, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(w, 16)
-    b:SetPoint("TOPLEFT", x, -76)
+    b:SetPoint("TOPLEFT", x, -90)
     local fs = Text(b, "GameFontNormalSmall", justify)
     fs:SetAllPoints()
     fs:SetText(label)
@@ -182,7 +205,7 @@ end
 
 local function Build()
     win = CreateFrame("Frame", "InstanceTimerHistory", UIParent, "BackdropTemplate")
-    win:SetSize(800, 470)
+    win:SetSize(920, 484)
     win:SetPoint("CENTER")
     win:SetFrameStrata("HIGH")
     win:SetToplevel(true)
@@ -208,8 +231,8 @@ local function Build()
 
     local line = win:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(1, 1, 1, 0.1)
-    line:SetPoint("TOPLEFT", 366, -44)
-    line:SetPoint("BOTTOMLEFT", 366, 14)
+    line:SetPoint("TOPLEFT", 426, -44)
+    line:SetPoint("BOTTOMLEFT", 426, 14)
     line:SetWidth(1)
 
     -- Left: instances
@@ -217,21 +240,24 @@ local function Build()
     Header(win, 190, 34, "Runs", "RIGHT")
     Header(win, 228, 56, "Best", "RIGHT")
     Header(win, 288, 56, "Average", "RIGHT")
+    Header(win, 348, 56, "Gold/run", "RIGHT")
     instances = CreateList(win, 18, {
         { x = 4, w = 172 }, { x = 176, w = 34, justify = "RIGHT" },
         { x = 214, w = 56, justify = "RIGHT" }, { x = 274, w = 56, justify = "RIGHT" },
+        { x = 334, w = 56, justify = "RIGHT" },
     }, function(row, item)
         local s = item.stats
         row.cells[1]:SetText(item.name)
         row.cells[2]:SetText(s.runs)
         row.cells[3]:SetText(s.best and "|cff33ff33" .. ns.Clock(s.best) .. "|r" or (item.key and "-" or ""))
         row.cells[4]:SetText(item.key and Average(s) or "")
+        row.cells[5]:SetText(item.key and (s.goldRuns > 0 and ns.Money(s.gold / s.goldRuns, true) or "-") or "")
         if item.key == selected then
             row.back:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.25)
         end
     end)
-    instances:SetPoint("TOPLEFT", 14, -94)
-    instances:SetSize(346, 18 * ROW)
+    instances:SetPoint("TOPLEFT", 14, -108)
+    instances:SetSize(406, 18 * ROW)
     for _, row in ipairs(instances.rows) do
         row:SetScript("OnClick", function(self)
             selected = self.item.key
@@ -251,22 +277,26 @@ local function Build()
 
     -- Right: runs
     title = Text(win, "GameFontNormal")
-    title:SetPoint("TOPLEFT", 380, -44)
+    title:SetPoint("TOPLEFT", 440, -44)
     summary = Text(win)
     summary:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-    local function SortBy(time)
+    goldLine = Text(win)
+    goldLine:SetPoint("TOPLEFT", summary, "BOTTOMLEFT", 0, -3)
+    local function SortBy(column)
         return function()
-            sortByTime = time
+            sortBy = column
             runs:Top()
             ns.RefreshHistory()
         end
     end
-    Header(win, 380, 92, "Date", "LEFT", SortBy(false))
-    Header(win, 474, 150, "Instance")
-    Header(win, 626, 76, "Character")
-    Header(win, 704, 62, "Time", "RIGHT", SortBy(true))
+    Header(win, 440, 92, "Date", "LEFT", SortBy("date"))
+    Header(win, 534, 150, "Instance")
+    Header(win, 686, 76, "Character")
+    Header(win, 764, 62, "Time", "RIGHT", SortBy("time"))
+    Header(win, 830, 58, "Gold", "RIGHT", SortBy("gold"))
     runs = CreateList(win, 18, {
         { x = 4, w = 92 }, { x = 98, w = 150 }, { x = 250, w = 76 }, { x = 328, w = 62, justify = "RIGHT" },
+        { x = 394, w = 58, justify = "RIGHT" },
     }, function(row, run)
         row.cells[1]:SetText(date("%d.%m.%y  %H:%M", run.start))
         row.cells[2]:SetText(ns.RunName(run))
@@ -278,9 +308,11 @@ local function Build()
             time = "|cff33ff33" .. time .. "|r"
         end
         row.cells[4]:SetText(time)
+        local g = ns.Gold(run)
+        row.cells[5]:SetText(g and ns.Money(g.total, true) or "-")
     end)
-    runs:SetPoint("TOPLEFT", 376, -94)
-    runs:SetSize(410, 18 * ROW)
+    runs:SetPoint("TOPLEFT", 436, -108)
+    runs:SetSize(470, 18 * ROW)
     for _, row in ipairs(runs.rows) do
         row:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -312,12 +344,15 @@ local function Build()
 
     local hint = Text(win, "GameFontDisableSmall", "RIGHT")
     hint:SetPoint("TOPRIGHT", -36, -16)
-    hint:SetText("Green = best, grey = left before the last boss. Click Date or Time to sort.")
+    hint:SetText("Green = best, grey = left before the last boss. Click Date, Time or Gold to sort.")
 
     win:SetScript("OnShow", ns.RefreshHistory)
 end
 
+function ns.HistoryShown() return win and win:IsShown() end
+
 function ns.ToggleHistory()
     if not win then Build() end
+    if not win:IsShown() then ns.ForgetPrices() end
     win:SetShown(not win:IsShown())
 end

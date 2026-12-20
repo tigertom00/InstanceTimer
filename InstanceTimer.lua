@@ -9,6 +9,7 @@
 --    finish, finishBy                        set when cleared
 --    bosses = { { name, seconds, id }, ... }
 --    open                                    can still be continued
+--    coins, loot                             see Gold.lua
 -------------------------------------------------------------------------------
 local ADDON, ns = ...
 
@@ -42,6 +43,7 @@ local function Changed()
     if ns.RefreshHistory then ns.RefreshHistory() end
     ns.UpdateDisplay()
 end
+ns.Changed = Changed
 
 function ns.RunName(run) return ns.NAMES[run.key] or run.name or "?" end
 
@@ -54,6 +56,7 @@ local function Current()
     chardb.current = nil
 end
 ns.Current = Current
+function ns.RunInside() return inside and Current() or nil end
 
 function ns.Duration(run)
     if run.finish then return run.finish - run.start end
@@ -61,20 +64,26 @@ function ns.Duration(run)
     return run.seen - run.start
 end
 
--- Best and average of the cleared runs; average of every visit if none was cleared
-function ns.Stats(key, skip)
-    local s = { runs = 0, clears = 0 }
+-- Best and average of the cleared runs; average of every visit if none was cleared.
+-- gold and goldTime cover every run with loot data, cleared or not.
+function ns.Stats(key, skip, withGold)
+    local s = { runs = 0, clears = 0, gold = 0, goldRuns = 0, goldTime = 0 }
     local sum, all = 0, 0
     for _, run in ipairs(db.runs) do
         if run.key == key and run ~= skip then
             local d = ns.Duration(run)
             s.runs = s.runs + 1
             all = all + d
-            s.last = s.last or run.start
             if run.finish then
                 s.clears = s.clears + 1
                 sum = sum + d
                 if not s.best or d < s.best then s.best = d end
+            end
+            local g = withGold and ns.Gold(run)
+            if g then
+                s.gold = s.gold + g.total
+                s.goldRuns = s.goldRuns + 1
+                s.goldTime = s.goldTime + math.max(run.seen - run.start, d)
             end
         end
     end
@@ -331,6 +340,17 @@ function ns.ShowMenu(owner)
         root:CreateCheckbox("Lock the floating timer", function() return db.locked end, function()
             db.locked = not db.locked
         end)
+        root:CreateCheckbox("Show gold when the run is done", function() return not db.hideGold end, function()
+            db.hideGold = not db.hideGold
+            ns.UpdateDisplay()
+        end)
+        if ns.CanDisenchant() then
+            root:CreateCheckbox("I disenchant soulbound items", function() return chardb.disenchant end, function()
+                chardb.disenchant = not chardb.disenchant
+                ns.ForgetPrices()
+                Changed()
+            end)
+        end
 
         local run = Current()
         if not (run and inside) then return end
@@ -404,6 +424,7 @@ function ns.AddRunToTooltip(tt, run)
     for _, b in ipairs(run.bosses) do
         tt:AddDoubleLine(b[1], ns.Clock(b[2]), 0.8, 0.8, 0.8, 1, 1, 1)
     end
+    ns.AddGoldToTooltip(tt, run)
 end
 
 local function FillTooltip(tt)
@@ -499,6 +520,9 @@ function ns.UpdateDisplay()
     if run then
         local color = run.finish and "|cff33ff33" or (inside and "|cffffffff" or "|cffaaaaaa")
         text = color .. ns.Clock(ns.Duration(run)) .. "|r"
+        -- Only once the run is done; until then it's in the tooltip
+        local g = run.finish and not db.hideGold and ns.Gold(run)
+        if g then text = text .. "  " .. ns.Money(g.total, true) end
         boxName:SetText(ns.RunName(run))
         boxTime:SetText(text)
     end
@@ -520,7 +544,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, _, _, a5)
         InstanceTimerDB = InstanceTimerDB or {}
         InstanceTimerCharDB = InstanceTimerCharDB or {}
         db, chardb = InstanceTimerDB, InstanceTimerCharDB
-        ns.db = db
+        ns.db, ns.chardb = db, chardb
         db.runs = db.runs or {}
         db.final = db.final or {}       -- bosses you chose to stop the clock
         db.defaultWing = db.defaultWing or {} -- map ID -> wing key or "auto"
@@ -530,6 +554,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, _, _, a5)
         return
     elseif event == "PLAYER_LOGIN" then
         ImportOneForAll()
+        ns.ImportLoot()
+        ns.FixCoins()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
         CheckInstance()
     elseif event == "ENCOUNTER_END" then
