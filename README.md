@@ -26,6 +26,12 @@ Each run adds up the coins and items you looted:
 - The total appears next to the time once the last boss is dead. Until then it's in the tooltip.
 - Values follow the latest prices, so older runs change as the market does. Scan the auction house with Auctionator to keep them current.
 
+## Hourly limit
+
+You can reset and enter each dungeon at most 5 times per hour. The Titan plugin shows how many you've used, such as `3/5`, and how long to wait when it's full. The tooltip lists every dungeon from the past hour.
+
+Going back into the same dungeon, after dying for example, doesn't count again. Wings of one instance share a count, as they're reset together, and so do all characters on the account. Blizzard hasn't said whether the hour starts when you enter or when you leave. It's counted from entering, unless the game turns you away earlier than that allows. Turn it off with **Show the hourly limit** in the menu.
+
 ## Commands
 
 | Command | Effect |

@@ -28,6 +28,7 @@ end
 
 local function Now() return GetServerTime() end
 local function Print(msg) print("|cff0cd29fInstanceTimer:|r " .. msg) end
+ns.Print = Print
 
 function ns.Clock(sec)
     sec = math.max(0, math.floor(sec or 0))
@@ -196,7 +197,9 @@ local function BossKilled(id, name)
         if (id and b[3] == id) or (name and b[1] == name) then
             -- Alive again after you came back in: somebody reset the instance
             if not (reentry and reentry > run.start + b[2]) then return end
-            run = SplitRun(run, reentry)
+            local entered = reentry
+            run = SplitRun(run, entered)
+            ns.LogEntry(run, entered)
             break
         end
     end
@@ -236,7 +239,8 @@ local function CheckInstance()
             CloseRun(run)
             run = nil
         end
-        if not run then
+        local new = not run
+        if new then
             inside = true
             run = StartRun(map, Plain(name) or "?", Now())
         elseif not inside then
@@ -244,29 +248,13 @@ local function CheckInstance()
             reentry = Now()
         end
         run.raid = kind == "raid" or nil
+        if new then ns.LogEntry(run, run.start) end
         run.seen = Now()
         CheckWing(run)
     else
         inside = false
     end
     Changed()
-end
-
--- Your own casts carry the instance copy's ID. A different copy after a finished
--- run means a new run, for when the group leader did the reset. Not used for
--- raids, where the ID changes between visits to the same raid.
-local function CheckCopy(castGUID)
-    castGUID = Plain(castGUID)
-    local run = Current()
-    if not (inside and run and not run.raid and type(castGUID) == "string") then return end
-    local _, _, server, map, copy = strsplit("-", castGUID)
-    if tonumber(map) ~= run.map or not copy then return end
-    copy = server .. "-" .. copy
-    if run.copy and run.copy ~= copy and run.finish and reentry then
-        run = SplitRun(run, reentry)
-        Changed()
-    end
-    run.copy = copy
 end
 
 local resetPattern = "^" .. (INSTANCE_RESET_SUCCESS or "%s has been reset.")
@@ -342,6 +330,10 @@ function ns.ShowMenu(owner)
         end)
         root:CreateCheckbox("Show gold when the run is done", function() return not db.hideGold end, function()
             db.hideGold = not db.hideGold
+            ns.UpdateDisplay()
+        end)
+        root:CreateCheckbox("Show the hourly limit", function() return not db.hideLimit end, function()
+            db.hideLimit = not db.hideLimit
             ns.UpdateDisplay()
         end)
         if ns.CanDisenchant() then
@@ -441,6 +433,7 @@ local function FillTooltip(tt)
         tt:AddLine("InstanceTimer")
         tt:AddLine("Not in an instance", 0.6, 0.6, 0.6)
     end
+    ns.AddLimitsToTooltip(tt)
     tt:AddLine(" ")
     tt:AddLine("|cffaaaaaaLeft-click: run history|r")
     tt:AddLine("|cffaaaaaaRight-click: options|r")
@@ -526,6 +519,8 @@ function ns.UpdateDisplay()
         boxName:SetText(ns.RunName(run))
         boxTime:SetText(text)
     end
+    local limit = ns.LimitText()
+    if limit then text = run and text .. "  " .. limit or limit end
     if broker and broker.text ~= text then broker.text = text end
     box:SetShown(run ~= nil and inside and not db.hideBox)
 end
@@ -536,7 +531,6 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
     "ENCOUNTER_END", "BOSS_KILL", "CHAT_MSG_SYSTEM" }) do ev:RegisterEvent(e) end
-ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 
 ev:SetScript("OnEvent", function(_, event, a1, a2, _, _, a5)
     if event == "ADDON_LOADED" then
@@ -548,6 +542,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, _, _, a5)
         db.runs = db.runs or {}
         db.final = db.final or {}       -- bosses you chose to stop the clock
         db.defaultWing = db.defaultWing or {} -- map ID -> wing key or "auto"
+        ns.StartLimit()
         db.notFinal = db.notFinal or {} -- bosses you said aren't the last one
         PlaceBox()
     elseif not db then
@@ -563,8 +558,6 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, _, _, a5)
         if success == 1 or success == true then BossKilled(a1, a2) end
     elseif event == "BOSS_KILL" then
         BossKilled(a1, a2)
-    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        CheckCopy(a2)
     elseif event == "CHAT_MSG_SYSTEM" then
         CheckReset(a1)
     end
@@ -573,7 +566,11 @@ end)
 C_Timer.NewTicker(1, function()
     if not db then return end
     local run = Current()
-    if not run then return end
+    ns.TickLimit(inside and run)
+    if not run then
+        ns.UpdateDisplay()
+        return
+    end
     if inside then
         run.seen = Now()
         CheckWing(run)
