@@ -32,6 +32,13 @@ You can reset and enter each dungeon at most 5 times per hour. The Titan plugin 
 
 Going back into the same dungeon, after dying for example, doesn't count again. Wings of one instance share a count, as they're reset together, and so do all characters on the account. Blizzard hasn't said whether the hour starts when you enter or when you leave. It's counted from entering, unless the game turns you away earlier than that allows. Turn it off with **Show the hourly limit** in the menu.
 
+## Installation
+
+- **With [WowUp](https://wowup.io):** choose **Get Addons**, then **Install from URL**, and paste `https://github.com/tigertom00/InstanceTimer`. WowUp then keeps it up to date.
+- **By hand:** download the zip of the [latest release](https://github.com/tigertom00/InstanceTimer/releases/latest) and unpack it in `World of Warcraft/_forever_/Interface/AddOns/`.
+
+Restart the game if it's running, as it only finds new addons when it starts.
+
 ## Commands
 
 | Command | Effect |
