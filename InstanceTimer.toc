@@ -2,7 +2,7 @@
 ## Title: InstanceTimer
 ## Notes: Times your dungeon and raid runs from zoning in to the last boss, with a Titan Panel plugin and a run history with estimated gold
 ## Author: tigertom00
-## Version: 1.2.0
+## Version: 1.3.0
 ## OptionalDeps: OneForAll, Auctionator, NovaInstanceTracker
 ## SavedVariables: InstanceTimerDB
 ## SavedVariablesPerCharacter: InstanceTimerCharDB
@@ -10,9 +10,11 @@
 libs\LibStub.lua
 libs\CallbackHandler-1.0.lua
 libs\LibDataBroker-1.1.lua
+libs\LibDBIcon-1.0.lua
 
 Data.lua
 InstanceTimer.lua
 Limit.lua
 Gold.lua
+Lockouts.lua
 History.lua

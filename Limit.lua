@@ -53,11 +53,17 @@ end
 
 local function Color(n) return COLORS[n >= LIMIT and 3 or n == LIMIT - 1 and 2 or 1] end
 
--- For the Titan plugin: "4/5", and how long to wait when it's full
+-- "4 of 5, 12:30" with how long until the next one is free again
+function ns.LimitLine(l)
+    return ("%s%d of %d|r, %s"):format(Color(l.n), l.n, LIMIT, ns.Clock(l.frees))
+end
+
+-- For the Titan plugin: "4/5" for the dungeon entered last, and how long to wait when
+-- it's full. "0/5" with none in the past hour.
 function ns.LimitText()
     if ns.db.hideLimit then return end
     local l = ns.Limits()[1]
-    if not l then return end
+    if not l then return ("%s0/%d|r"):format(Color(0), LIMIT) end
     local text = ("%s%d/%d|r"):format(Color(l.n), l.n, LIMIT)
     if l.n >= LIMIT then text = text .. " " .. ns.Clock(l.frees) end
     return text

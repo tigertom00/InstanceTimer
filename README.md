@@ -4,7 +4,8 @@ Times your dungeon and raid runs, built for **World of Warcraft: Forever** (inte
 
 - The clock starts when you zone in and stops when the last boss dies
 - Leaving and coming back (a corpse run) continues the same run; a reset starts a new one
-- Titan Panel / LibDataBroker plugin, plus an optional floating timer
+- Titan Panel / LibDataBroker plugin, plus an optional minimap button and floating timer
+- Raid lockouts with the bosses killed, and the weekly dungeon quest, for all your characters
 - Run history with every instance you've done: times, best, average and boss splits
 - Estimated gold per run and per hour, with prices from Auctionator
 - Wings of Dire Maul, Stratholme, Scarlet Monastery and Blackrock Spire are kept apart
@@ -26,9 +27,18 @@ Each run adds up the coins and items you looted:
 - The total appears next to the time once the last boss is dead. Until then it's in the tooltip.
 - Values follow the latest prices, so older runs change as the market does. Scan the auction house with Auctionator to keep them current.
 
+## Lockouts and weekly
+
+Left-clicking the plugin or the minimap button opens a summary for the character you're on, with buttons to the run history and to **Lockouts and weekly** (`/itimer lockouts`). That page shows:
+
+- **Raid lockouts:** which raids each character is saved to, which bosses are killed or alive, and when it resets. Expired lockouts are left out.
+- **The weekly dungeon quest** ("In Demand") from Pix Xizzix in Booty Bay: which of the four quests it is this week, the three dungeons and bosses, which items you have, and how far each level 60 character is. The game doesn't tell which quest it is until one of your characters talks to Pix Xizzix or picks it up.
+
+The game only tells about the character you're playing, so the others show what they had when you last played them.
+
 ## Hourly limit
 
-You can reset and enter each dungeon at most 5 times per hour. The Titan plugin shows how many you've used, such as `3/5`, and how long to wait when it's full. The tooltip lists every dungeon from the past hour.
+You can reset and enter each dungeon at most 5 times per hour. The Titan plugin shows how many you've used, such as `3/5`, for the dungeon you entered last, and how long to wait when it's full. It shows `0/5` when you haven't entered any in the past hour. The tooltip lists every dungeon from the past hour.
 
 Going back into the same dungeon, after dying for example, doesn't count again. Wings of one instance share a count, as they're reset together, and so do all characters on the account. Blizzard hasn't said whether the hour starts when you enter or when you leave. It's counted from entering, unless the game turns you away earlier than that allows. Turn it off with **Show the hourly limit** in the menu.
 
@@ -43,7 +53,10 @@ Restart the game if it's running, as it only finds new addons when it starts.
 
 | Command | Effect |
 |---|---|
-| `/itimer` | Open the run history |
+| `/itimer` | Open or close the window at the summary |
+| `/itimer runs` | Open the run history |
+| `/itimer lockouts` | Open the raid lockouts and the weekly quest |
+| `/itimer minimap` | Hide or show the minimap button |
 | `/itimer hide` / `show` | Titan plugin only / floating timer too |
 | `/itimer lock` / `unlock` | Stop or allow dragging the floating timer |
 | `/itimer reset` | Move the floating timer back to its default place |

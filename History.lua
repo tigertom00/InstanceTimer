@@ -1,11 +1,15 @@
--- The run history window: instances on the left, the chosen one's runs on the right
+-- The window. It opens at a summary, with buttons to the run history (instances on
+-- the left, the chosen one's runs on the right) and to the page in Lockouts.lua.
 local _, ns = ...
 
 local ROW = 20
 local ACCENT = { 0.05, 0.82, 0.62 }
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
-local win, instances, runs, title, summary, goldLine
+local win, runsPage
+local pages, tabs = {}, {}
+local RefreshSummaryPage
+local instances, runs, title, summary, goldLine
 local selected -- key of the chosen instance, nil = all
 local sortBy = "date" -- or "time", "gold"
 
@@ -15,6 +19,7 @@ local function Text(parent, font, justify)
     fs:SetWordWrap(false)
     return fs
 end
+ns.Text = Text
 
 ---------------------------------------------------------------------------
 -- A scrolling list that reuses its visible rows
@@ -97,6 +102,7 @@ local function CreateList(parent, count, columns, paint)
     list:SetScript("OnMouseWheel", function(_, delta) bar:SetValue(list.offset - delta * 3) end)
     return list
 end
+ns.CreateList = CreateList
 
 ---------------------------------------------------------------------------
 -- Contents
@@ -149,6 +155,13 @@ end
 local best = {}
 function ns.RefreshHistory()
     if not (win and win:IsShown()) then return end
+    if pages.summary:IsShown() then
+        RefreshSummaryPage()
+        return
+    elseif pages.lockouts:IsShown() then
+        ns.RefreshLockouts()
+        return
+    end
     local items = InstanceItems()
     wipe(best)
     local name, stats = "All instances", nil
@@ -202,6 +215,115 @@ local function Header(parent, x, w, label, justify, onClick)
         b:SetScript("OnLeave", function() fs:SetTextColor(1, 0.82, 0) end)
     end
 end
+ns.Header = Header
+
+-- page: "summary", "runs" or "lockouts"
+local function ShowPage(page)
+    for name, frame in pairs(pages) do frame:SetShown(name == page) end
+    for name, tab in pairs(tabs) do
+        local on = name == page
+        tab.back:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], on and 0.35 or 0.1)
+        tab.text:SetTextColor(1, 1, 1, on and 1 or 0.75)
+    end
+    if page ~= "runs" then ns.RequestLockouts() end
+    ns.RefreshHistory()
+end
+
+-- A button that opens a page
+local function PageButton(parent, w, h, label, page)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    b.back = b:CreateTexture(nil, "BACKGROUND")
+    b.back:SetAllPoints()
+    b.back:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.2)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.1)
+    b.text = Text(b, "GameFontHighlight", "CENTER")
+    b.text:SetAllPoints()
+    b.text:SetText(label)
+    b:SetScript("OnClick", function() ShowPage(page) end)
+    return b
+end
+
+---------------------------------------------------------------------------
+-- The summary page: this character's runs on the left, weekly and raids on the right
+---------------------------------------------------------------------------
+local function RunLine(run)
+    local time = ns.Clock(ns.Duration(run))
+    return { ns.RunName(run), run.finish and "|cff33ff33" .. time .. "|r" or "|cffaaaaaa" .. time .. "|r" }
+end
+
+local function SummaryItems()
+    local items = {}
+    local function Add(left, right, heading)
+        items[#items + 1] = { left, right, heading = heading }
+    end
+    local run = ns.RunInside()
+    if run then
+        Add("|cffffd100This run|r", nil, true)
+        items[#items + 1] = RunLine(run)
+        local g = ns.Gold(run)
+        if g then Add("Estimated gold", ns.Money(g.total, true)) end
+        Add("")
+    end
+
+    local char, today = UnitName("player"), date("%d.%m.%y", GetServerTime())
+    local n, cleared, gold, latest = 0, 0, 0, {}
+    for _, r in ipairs(ns.db.runs) do
+        if r.char == char and r ~= run then
+            if #latest < 5 then latest[#latest + 1] = r end
+        end
+        if r.char == char and date("%d.%m.%y", r.start) == today then
+            n = n + 1
+            if r.finish then cleared = cleared + 1 end
+            local g = ns.Gold(r)
+            if g then gold = gold + g.total end
+        end
+    end
+    Add("|cffffd100Today|r", nil, true)
+    Add("Runs", ("%d, %d cleared"):format(n, cleared))
+    Add("Estimated gold", ns.Money(gold, true))
+    Add("")
+
+    local limits = ns.Limits()
+    if #limits > 0 then
+        Add("|cffffd100Entered in the past hour|r", nil, true)
+        for _, l in ipairs(limits) do Add(l.name, ns.LimitLine(l)) end
+        Add("")
+    end
+
+    Add("|cffffd100Latest runs|r", nil, true)
+    if #latest == 0 then Add("|cff888888None yet|r") end
+    for _, r in ipairs(latest) do items[#items + 1] = RunLine(r) end
+    return items
+end
+
+local summaryRuns, summaryLocks
+function RefreshSummaryPage()
+    summaryRuns:SetItems(SummaryItems())
+    summaryLocks:SetItems(ns.LockoutSummary())
+end
+
+local function BuildSummary(page)
+    local function Paint(row, item)
+        for i = 1, 2 do row.cells[i]:SetText(item[i] or "") end
+        if item.heading then row.back:SetColorTexture(1, 1, 1, 0.08) end
+    end
+    summaryRuns = CreateList(page, 18, { { x = 4, w = 260 }, { x = 268, w = 122, justify = "RIGHT" } }, Paint)
+    summaryRuns:SetPoint("TOPLEFT", 14, -52)
+    summaryRuns:SetSize(406, 18 * ROW)
+    summaryLocks = CreateList(page, 18, { { x = 4, w = 320 }, { x = 328, w = 124, justify = "RIGHT" } }, Paint)
+    summaryLocks:SetPoint("TOPLEFT", 436, -52)
+    summaryLocks:SetSize(470, 18 * ROW)
+    PageButton(page, 406, 28, "All instance runs", "runs"):SetPoint("TOPLEFT", 14, -430)
+    PageButton(page, 470, 28, "All lockouts and weekly", "lockouts"):SetPoint("TOPLEFT", 436, -430)
+end
+
+-- Every second: the times on the summary page
+function ns.TickSummary()
+    if win and pages.summary:IsVisible() then RefreshSummaryPage() end
+end
 
 local function Build()
     win = CreateFrame("Frame", "InstanceTimerHistory", UIParent, "BackdropTemplate")
@@ -221,10 +343,20 @@ local function Build()
     win:Hide()
     table.insert(UISpecialFrames, "InstanceTimerHistory") -- Escape closes it
 
-    local heading = Text(win, "GameFontNormalLarge")
-    heading:SetPoint("TOPLEFT", 14, -12)
-    heading:SetText("Instance runs")
-    heading:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+    local x = 14
+    for _, info in ipairs({ { "summary", "Summary", 90 }, { "runs", "Instance runs", 120 },
+        { "lockouts", "Lockouts and weekly", 160 } }) do
+        local name, label, width = info[1], info[2], info[3]
+        pages[name] = CreateFrame("Frame", nil, win)
+        pages[name]:SetAllPoints()
+        pages[name]:Hide()
+        tabs[name] = PageButton(win, width, 24, label, name)
+        tabs[name]:SetPoint("TOPLEFT", x, -10)
+        x = x + width + 6
+    end
+    runsPage = pages.runs
+    BuildSummary(pages.summary)
+    ns.BuildLockouts(pages.lockouts)
 
     local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -2, -2)
@@ -236,12 +368,12 @@ local function Build()
     line:SetWidth(1)
 
     -- Left: instances
-    Header(win, 18, 170, "Instance")
-    Header(win, 190, 34, "Runs", "RIGHT")
-    Header(win, 228, 56, "Best", "RIGHT")
-    Header(win, 288, 56, "Average", "RIGHT")
-    Header(win, 348, 56, "Gold/run", "RIGHT")
-    instances = CreateList(win, 18, {
+    Header(runsPage, 18, 170, "Instance")
+    Header(runsPage, 190, 34, "Runs", "RIGHT")
+    Header(runsPage, 228, 56, "Best", "RIGHT")
+    Header(runsPage, 288, 56, "Average", "RIGHT")
+    Header(runsPage, 348, 56, "Gold/run", "RIGHT")
+    instances = CreateList(runsPage, 18, {
         { x = 4, w = 172 }, { x = 176, w = 34, justify = "RIGHT" },
         { x = 214, w = 56, justify = "RIGHT" }, { x = 274, w = 56, justify = "RIGHT" },
         { x = 334, w = 56, justify = "RIGHT" },
@@ -276,11 +408,11 @@ local function Build()
     end
 
     -- Right: runs
-    title = Text(win, "GameFontNormal")
+    title = Text(runsPage, "GameFontNormal")
     title:SetPoint("TOPLEFT", 440, -44)
-    summary = Text(win)
+    summary = Text(runsPage)
     summary:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-    goldLine = Text(win)
+    goldLine = Text(runsPage)
     goldLine:SetPoint("TOPLEFT", summary, "BOTTOMLEFT", 0, -3)
     local function SortBy(column)
         return function()
@@ -289,12 +421,12 @@ local function Build()
             ns.RefreshHistory()
         end
     end
-    Header(win, 440, 92, "Date", "LEFT", SortBy("date"))
-    Header(win, 534, 150, "Instance")
-    Header(win, 686, 76, "Character")
-    Header(win, 764, 62, "Time", "RIGHT", SortBy("time"))
-    Header(win, 830, 58, "Gold", "RIGHT", SortBy("gold"))
-    runs = CreateList(win, 18, {
+    Header(runsPage, 440, 92, "Date", "LEFT", SortBy("date"))
+    Header(runsPage, 534, 150, "Instance")
+    Header(runsPage, 686, 76, "Character")
+    Header(runsPage, 764, 62, "Time", "RIGHT", SortBy("time"))
+    Header(runsPage, 830, 58, "Gold", "RIGHT", SortBy("gold"))
+    runs = CreateList(runsPage, 18, {
         { x = 4, w = 92 }, { x = 98, w = 150 }, { x = 250, w = 76 }, { x = 328, w = 62, justify = "RIGHT" },
         { x = 394, w = 58, justify = "RIGHT" },
     }, function(row, run)
@@ -342,17 +474,26 @@ local function Build()
         end)
     end
 
-    local hint = Text(win, "GameFontDisableSmall", "RIGHT")
+    local hint = Text(runsPage, "GameFontDisableSmall", "RIGHT")
     hint:SetPoint("TOPRIGHT", -36, -16)
     hint:SetText("Green = best, grey = left before the last boss. Click Date, Time or Gold to sort.")
 
-    win:SetScript("OnShow", ns.RefreshHistory)
 end
 
 function ns.HistoryShown() return win and win:IsShown() end
+-- A lockout or the weekly quest changed
+function ns.LockoutsChanged()
+    if win and not pages.runs:IsVisible() then ns.RefreshHistory() end
+end
 
-function ns.ToggleHistory()
+-- Left-click: always starts at the summary
+function ns.ToggleWindow()
+    if win and win:IsShown() then win:Hide() else ns.OpenPage("summary") end
+end
+
+function ns.OpenPage(page)
     if not win then Build() end
     if not win:IsShown() then ns.ForgetPrices() end
-    win:SetShown(not win:IsShown())
+    win:Show()
+    ShowPage(page)
 end

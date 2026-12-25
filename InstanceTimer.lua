@@ -320,7 +320,14 @@ function ns.ShowMenu(owner)
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("InstanceTimer")
-        root:CreateButton("Run history", function() ns.ToggleHistory() end)
+        root:CreateButton("Summary", function() ns.OpenPage("summary") end)
+        root:CreateButton("Run history", function() ns.OpenPage("runs") end)
+        root:CreateButton("Lockouts and weekly", function() ns.OpenPage("lockouts") end)
+        if ns.HasMinimapButton() then
+            root:CreateCheckbox("Show the minimap button", function() return not db.minimap.hide end, function()
+                ns.ShowMinimapButton(db.minimap.hide)
+            end)
+        end
         root:CreateCheckbox("Show the floating timer", function() return not db.hideBox end, function()
             db.hideBox = not db.hideBox
             ns.UpdateDisplay()
@@ -434,14 +441,15 @@ local function FillTooltip(tt)
         tt:AddLine("Not in an instance", 0.6, 0.6, 0.6)
     end
     ns.AddLimitsToTooltip(tt)
+    ns.AddLockoutsToTooltip(tt)
     tt:AddLine(" ")
-    tt:AddLine("|cffaaaaaaLeft-click: run history|r")
+    tt:AddLine("|cffaaaaaaLeft-click: summary, runs and lockouts|r")
     tt:AddLine("|cffaaaaaaRight-click: options|r")
 end
 
 local function OnClick(self, button)
     GameTooltip:Hide()
-    if button == "RightButton" then ns.ShowMenu(self) else ns.ToggleHistory() end
+    if button == "RightButton" then ns.ShowMenu(self) else ns.ToggleWindow() end
 end
 
 ---------------------------------------------------------------------------
@@ -456,6 +464,18 @@ local broker = LDB and LDB:NewDataObject("InstanceTimer", {
     OnTooltipShow = FillTooltip,
     OnClick = OnClick,
 })
+
+---------------------------------------------------------------------------
+-- Minimap button: the same tooltip and clicks as the Titan plugin
+---------------------------------------------------------------------------
+local icons = broker and LibStub("LibDBIcon-1.0", true)
+function ns.HasMinimapButton() return icons ~= nil end
+
+function ns.ShowMinimapButton(show)
+    if not icons then return end
+    db.minimap.hide = not show
+    if show then icons:Show("InstanceTimer") else icons:Hide("InstanceTimer") end
+end
 
 ---------------------------------------------------------------------------
 -- Floating timer
@@ -519,7 +539,7 @@ function ns.UpdateDisplay()
         boxName:SetText(ns.RunName(run))
         boxTime:SetText(text)
     end
-    local limit = ns.LimitText()
+    local limit = not (inside and run and run.raid) and ns.LimitText() -- raids have no hourly limit
     if limit then text = run and text .. "  " .. limit or limit end
     if broker and broker.text ~= text then broker.text = text end
     box:SetShown(run ~= nil and inside and not db.hideBox)
@@ -542,6 +562,9 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, _, _, a5)
         db.runs = db.runs or {}
         db.final = db.final or {}       -- bosses you chose to stop the clock
         db.defaultWing = db.defaultWing or {} -- map ID -> wing key or "auto"
+        db.chars = db.chars or {}       -- see Lockouts.lua
+        db.minimap = db.minimap or {}   -- hide, minimapPos
+        if icons then icons:Register("InstanceTimer", broker, db.minimap) end
         ns.StartLimit()
         db.notFinal = db.notFinal or {} -- bosses you said aren't the last one
         PlaceBox()
@@ -567,6 +590,7 @@ C_Timer.NewTicker(1, function()
     if not db then return end
     local run = Current()
     ns.TickLimit(inside and run)
+    ns.TickSummary()
     if not run then
         ns.UpdateDisplay()
         return
@@ -590,7 +614,14 @@ SLASH_INSTANCETIMER2 = "/instancetimer"
 SlashCmdList.INSTANCETIMER = function(msg)
     msg = strlower(strtrim(msg or ""))
     if msg == "" then
-        ns.ToggleHistory()
+        ns.ToggleWindow()
+    elseif msg == "runs" then
+        ns.OpenPage("runs")
+    elseif msg == "lockouts" or msg == "weekly" then
+        ns.OpenPage("lockouts")
+    elseif msg == "minimap" then
+        ns.ShowMinimapButton(db.minimap.hide)
+        Print(db.minimap.hide and "minimap button hidden" or "minimap button shown")
     elseif msg == "show" or msg == "hide" then
         db.hideBox = msg == "hide" or nil
         ns.UpdateDisplay()
@@ -603,6 +634,6 @@ SlashCmdList.INSTANCETIMER = function(msg)
         PlaceBox()
         Print("floating timer moved back to the top of the screen")
     else
-        Print("/itimer (run history) | show | hide | lock | unlock | reset")
+        Print("/itimer (summary) | runs | lockouts | minimap | show | hide | lock | unlock | reset")
     end
 end
