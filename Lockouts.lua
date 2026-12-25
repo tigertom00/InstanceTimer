@@ -117,7 +117,11 @@ end
 
 local function KnownQuest(week)
     local w = ns.db.weekly
-    return w and week and w.week == week and QUESTS[w.quest] and w.quest or nil
+    if w and week and w.week == week and QUESTS[w.quest] then return w.quest end
+    for _, theirs in pairs(week and ns.Linked() or {}) do -- seen on another account
+        w = theirs.weekly
+        if w and w.week == week and QUESTS[w.quest] then return w.quest end
+    end
 end
 
 local function ScanWeekly()
@@ -207,15 +211,20 @@ local raidList, weeklyList, questTitle, questNote
 
 local function Colored(char)
     local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[char.class or ""]
-    return c and c:WrapTextInColorCode(char.name or "?") or char.name or "?"
+    local name = c and c:WrapTextInColorCode(char.name or "?") or char.name or "?"
+    return char.account and ("%s |cff888888%s|r"):format(name, char.account) or name
 end
 
--- The one you're on first, then by name
+-- The one you're on first, then this account's, then the others', by name
 local function Characters()
     local out, me = {}, Me()
     for _, char in pairs(ns.db.chars) do out[#out + 1] = char end
+    for _, theirs in pairs(ns.Linked()) do
+        for _, char in pairs(theirs.chars or {}) do out[#out + 1] = char end
+    end
     table.sort(out, function(a, b)
         if (a == me) ~= (b == me) then return a == me end
+        if a.account ~= b.account then return (a.account or "") < (b.account or "") end
         return (a.name or "") < (b.name or "")
     end)
     return out

@@ -113,21 +113,21 @@ local function Average(s)
 end
 
 local function InstanceItems()
-    local seen, items = {}, {}
-    for _, run in ipairs(ns.db.runs) do
+    local seen, items, all = {}, {}, ns.AllRuns()
+    for _, run in ipairs(all) do
         if not seen[run.key] then
             seen[run.key] = true
             items[#items + 1] = { key = run.key, name = ns.RunName(run), stats = ns.Stats(run.key, nil, true) }
         end
     end
     table.sort(items, function(a, b) return a.name < b.name end)
-    table.insert(items, 1, { name = "All instances", stats = { runs = #ns.db.runs } })
+    table.insert(items, 1, { name = "All instances", stats = { runs = #all } })
     return items
 end
 
 local function RunItems()
     local items = {}
-    for _, run in ipairs(ns.db.runs) do
+    for _, run in ipairs(ns.AllRuns()) do
         if not selected or run.key == selected then items[#items + 1] = run end
     end
     if sortBy == "gold" then
@@ -146,6 +146,11 @@ local function RunItems()
             if (a.finish ~= nil) ~= (b.finish ~= nil) then return a.finish ~= nil end
             local da, db_ = ns.Duration(a), ns.Duration(b)
             if da ~= db_ then return da < db_ end
+            return a.id > b.id
+        end)
+    elseif #ns.linkedRuns > 0 then
+        table.sort(items, function(a, b)
+            if a.start ~= b.start then return a.start > b.start end
             return a.id > b.id
         end)
     end
@@ -451,12 +456,16 @@ local function Build()
             ns.AddRunToTooltip(GameTooltip, self.item)
             if self.item.imported then GameTooltip:AddLine("From OneForAll's log", 0.5, 0.5, 0.5) end
             GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("|cffaaaaaaRight-click: change wing or delete|r")
+            if self.item.account then
+                GameTooltip:AddLine("From your other account " .. self.item.account, 0.67, 0.67, 0.67)
+            else
+                GameTooltip:AddLine("|cffaaaaaaRight-click: change wing or delete|r")
+            end
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row:SetScript("OnClick", function(self, button)
-            if button ~= "RightButton" or not MenuUtil then return end
+            if button ~= "RightButton" or not MenuUtil or self.item.account then return end
             local run = self.item
             GameTooltip:Hide()
             MenuUtil.CreateContextMenu(self, function(_, root)

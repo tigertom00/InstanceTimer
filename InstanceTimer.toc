@@ -2,7 +2,7 @@
 ## Title: InstanceTimer
 ## Notes: Times your dungeon and raid runs from zoning in to the last boss, with a Titan Panel plugin and a run history with estimated gold
 ## Author: tigertom00
-## Version: 1.3.0
+## Version: 1.4.0
 ## OptionalDeps: OneForAll, Auctionator, NovaInstanceTracker
 ## SavedVariables: InstanceTimerDB
 ## SavedVariablesPerCharacter: InstanceTimerCharDB

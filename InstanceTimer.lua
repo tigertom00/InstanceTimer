@@ -40,6 +40,40 @@ end
 ---------------------------------------------------------------------------
 -- Run log
 ---------------------------------------------------------------------------
+-- Runs and characters of your other accounts, brought in by the AccountLink addon.
+-- Only shown, never saved here. data = { [account] = { runs, chars, weekly } }
+local linked = {}
+ns.linkedRuns = {}
+function InstanceTimer_SetOtherAccounts(data)
+    linked = type(data) == "table" and data or {}
+    for account, theirs in pairs(linked) do
+        for _, run in ipairs(theirs.runs or {}) do run.account = account end
+        for _, char in pairs(theirs.chars or {}) do char.account = account end
+    end
+    ns.LinkRuns()
+end
+
+function ns.Linked() return db and not db.hideOthers and linked or {} end
+function ns.HasLinked() return next(linked) ~= nil end
+
+function ns.LinkRuns()
+    wipe(ns.linkedRuns)
+    for _, theirs in pairs(ns.Linked()) do
+        for _, run in ipairs(theirs.runs or {}) do
+            if run.key and run.start and run.seen and run.bosses then ns.linkedRuns[#ns.linkedRuns + 1] = run end
+        end
+    end
+    if db then ns.Changed() end
+end
+
+-- Every run of every account, this one's first
+function ns.AllRuns()
+    local all = {}
+    for _, run in ipairs(db.runs) do all[#all + 1] = run end
+    for _, run in ipairs(ns.linkedRuns) do all[#all + 1] = run end
+    return all
+end
+
 local function Changed()
     if ns.RefreshHistory then ns.RefreshHistory() end
     ns.UpdateDisplay()
@@ -61,7 +95,7 @@ function ns.RunInside() return inside and Current() or nil end
 
 function ns.Duration(run)
     if run.finish then return run.finish - run.start end
-    if inside and run.id == chardb.current then return Now() - run.start end
+    if inside and run.id == chardb.current and not run.account then return Now() - run.start end
     return run.seen - run.start
 end
 
@@ -70,7 +104,7 @@ end
 function ns.Stats(key, skip, withGold)
     local s = { runs = 0, clears = 0, gold = 0, goldRuns = 0, goldTime = 0 }
     local sum, all = 0, 0
-    for _, run in ipairs(db.runs) do
+    for _, run in ipairs(ns.AllRuns()) do
         if run.key == key and run ~= skip then
             local d = ns.Duration(run)
             s.runs = s.runs + 1
@@ -343,6 +377,12 @@ function ns.ShowMenu(owner)
             db.hideLimit = not db.hideLimit
             ns.UpdateDisplay()
         end)
+        if ns.HasLinked() then
+            root:CreateCheckbox("Show other accounts", function() return not db.hideOthers end, function()
+                db.hideOthers = not db.hideOthers or nil
+                ns.LinkRuns()
+            end)
+        end
         if ns.CanDisenchant() then
             root:CreateCheckbox("I disenchant soulbound items", function() return chardb.disenchant end, function()
                 chardb.disenchant = not chardb.disenchant
@@ -418,7 +458,7 @@ end
 ---------------------------------------------------------------------------
 function ns.AddRunToTooltip(tt, run)
     local status = run.finish and "|cff33ff33cleared|r"
-        or (inside and run.id == chardb.current and "|cffffd100running|r" or "|cffaaaaaaleft|r")
+        or (inside and run.id == chardb.current and not run.account and "|cffffd100running|r" or "|cffaaaaaaleft|r")
     tt:AddDoubleLine(ns.RunName(run), ns.Clock(ns.Duration(run)) .. "  " .. status, 1, 0.82, 0, 1, 1, 1)
     for _, b in ipairs(run.bosses) do
         tt:AddDoubleLine(b[1], ns.Clock(b[2]), 0.8, 0.8, 0.8, 1, 1, 1)

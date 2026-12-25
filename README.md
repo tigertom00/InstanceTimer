@@ -36,6 +36,10 @@ Left-clicking the plugin or the minimap button opens a summary for the character
 
 The game only tells about the character you're playing, so the others show what they had when you last played them.
 
+## Other accounts
+
+With [AccountLink](https://github.com/tigertom00/AccountLink) 1.6.0 or later you also see the runs, raid lockouts and weekly quest of the characters on your other accounts on the same computer. They're as of the last logout or `/reload` there, and can only be changed on their own account. Turn it off with **Show other accounts** in the menu. The hourly limit stays separate for each account.
+
 ## Hourly limit
 
 You can reset and enter each dungeon at most 5 times per hour. The Titan plugin shows how many you've used, such as `3/5`, for the dungeon you entered last, and how long to wait when it's full. It shows `0/5` when you haven't entered any in the past hour. The tooltip lists every dungeon from the past hour.
